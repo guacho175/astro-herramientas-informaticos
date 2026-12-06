@@ -11,12 +11,14 @@
   "dependencies": {
     "@astrojs/vercel": "^8.0.0",
     "@supabase/supabase-js": "^2.109.0",
+    "@vercel/analytics": "^2.0.1",
     "ai": "^7.0.64",
     "aos": "^2.3.4",
     "astro": "^5.13.7",
     "dotenv": "^17.4.2",
     "marked": "^18.0.7",
-    "ws": "^8.21.1"
+    "ws": "^8.21.1",
+    "@vercel/speed-insights": "^2.1.1"
   },
   "devDependencies": {
     "@astrojs/tailwind": "^6.0.2",

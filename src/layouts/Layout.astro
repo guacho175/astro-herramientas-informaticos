@@ -242,17 +242,7 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site || 'https://herramie
           document.head.appendChild(script);
         }
         function loadVercelMetrics() {
-          if (choice !== 'granted' || !allowed() || location.hostname !== 'herramientastic.orbynexdigital.cl' || window.__hticVercelMetricsLoaded) return;
-          window.__hticVercelMetricsLoaded = true;
-          window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
-          window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };
-          for (const src of ['/_vercel/insights/script.js', '/_vercel/speed-insights/script.js']) {
-            const script = document.createElement('script');
-            script.src = src;
-            script.async = true;
-            script.onerror = () => console.warn('[Vercel metrics] Script no disponible: ' + src);
-            document.head.appendChild(script);
-          }
+          if (choice === 'granted' && allowed()) document.dispatchEvent(new Event('htic:analytics-consent'));
         }
         function refresh() {
           const banner = document.getElementById('analytics-consent');
@@ -295,6 +285,32 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site || 'https://herramie
         });
         refresh();
       })();
+    </script>
+    <script>
+      import { inject } from '@vercel/analytics';
+      import { injectSpeedInsights } from '@vercel/speed-insights';
+
+      const allowed = (url: string) => {
+        try {
+          const parsed = new URL(url, location.origin);
+          return parsed.hostname === 'herramientastic.orbynexdigital.cl' &&
+            (parsed.pathname === '/' || /^\/blog\/guias(?:\/[^/]+)?\/?$/.test(parsed.pathname));
+        } catch { return false; }
+      };
+      const consent = () => {
+        try { return localStorage.getItem('htic-analytics-consent-v2') === 'granted'; }
+        catch { return false; }
+      };
+      function initializeMetrics() {
+        if (!consent() || !allowed(location.href) || document.documentElement.dataset.hticMetrics === 'loaded') return;
+        document.documentElement.dataset.hticMetrics = 'loaded';
+        (window as Window & { __hticVercelMetricsLoaded?: boolean }).__hticVercelMetricsLoaded = true;
+        inject({ mode: 'production', beforeSend: event => consent() && allowed(event.url) ? event : null });
+        injectSpeedInsights({ beforeSend: event => consent() && allowed(event.url) ? event : null });
+      }
+      document.addEventListener('htic:analytics-consent', initializeMetrics);
+      document.addEventListener('astro:page-load', initializeMetrics);
+      initializeMetrics();
     </script>
   </body>
 </html>
