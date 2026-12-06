@@ -191,9 +191,15 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site || 'https://herramie
         window.__orbynex_mouse_initialized = true;
         let ticking = false;
 
+        const motionAllowed = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+        const syncVisibility = () => document.documentElement.classList.toggle('page-hidden', document.hidden);
+        document.addEventListener('visibilitychange', syncVisibility);
+        syncVisibility();
         window.addEventListener('mousemove', (e) => {
+          if (!motionAllowed.matches || document.hidden) return;
           if (!ticking) {
             window.requestAnimationFrame(() => {
+              if (!motionAllowed.matches || document.hidden) { ticking = false; return; }
               document.documentElement.style.setProperty('--glow-x', `${e.clientX}px`);
               document.documentElement.style.setProperty('--glow-y', `${e.clientY}px`);
               ticking = false;
@@ -206,7 +212,7 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site || 'https://herramie
     <!-- Optional analytics: no third-party script before consent. -->
     <aside id="analytics-consent" hidden aria-label="Preferencias de analítica" class="fixed bottom-16 right-4 left-4 sm:left-auto sm:max-w-md z-50 rounded-xl border border-slate-300 dark:border-orbynex-lineDark bg-white dark:bg-orbynex-deepSpace p-4 shadow-xl text-sm">
       <p class="font-bold">Privacidad y analítica</p>
-      <p class="my-2">Si aceptas, Microsoft Clarity nos ayuda a mejorar la navegación con mapas de calor y grabaciones de sesión en páginas informativas. Es opcional. <a href="/politicas" class="underline">Más información</a>.</p>
+      <p class="my-2">Si aceptas, Microsoft Clarity registra interacciones y Vercel Analytics y Speed Insights miden visitas y rendimiento en páginas informativas. Es opcional. <a href="/politicas" class="underline">Más información</a>.</p>
       <div class="flex flex-wrap gap-2">
         <button type="button" data-analytics-choice="granted" class="border rounded-lg px-3 py-2">Aceptar analítica</button>
         <button type="button" data-analytics-choice="denied" class="border rounded-lg px-3 py-2">Rechazar analítica</button>
@@ -217,9 +223,9 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site || 'https://herramie
       (() => {
         if (window.__hticConsentInitialized) return;
         window.__hticConsentInitialized = true;
-        const key = 'htic-analytics-consent-v1';
+        const key = 'htic-analytics-consent-v2';
         let choice = null;
-        try { choice = localStorage.getItem(key); } catch {}
+        try { choice = localStorage.getItem(key) || (localStorage.getItem('htic-analytics-consent-v1') === 'denied' ? 'denied' : null); } catch {}
         const allowed = () => location.pathname === '/' || /^\/blog\/guias(?:\/[^/]+)?\/?$/.test(location.pathname);
         function loadClarity() {
           if (choice !== 'granted' || !allowed() || location.hostname !== 'herramientastic.orbynexdigital.cl' || window.__hticClarityLoaded) return;
@@ -229,12 +235,30 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site || 'https://herramie
           const script = document.createElement('script');
           script.async = true;
           script.src = 'https://www.clarity.ms/tag/zozpaod1v0';
+          script.onload = () => {
+            if (choice === 'granted' && allowed()) window.clarity?.('consentv2', { ad_Storage: 'denied', analytics_Storage: 'granted' });
+          };
+          script.onerror = () => { window.__hticClarityLoaded = false; script.remove(); console.warn('[Clarity] No se pudo cargar el script.'); };
           document.head.appendChild(script);
+        }
+        function loadVercelMetrics() {
+          if (choice !== 'granted' || !allowed() || location.hostname !== 'herramientastic.orbynexdigital.cl' || window.__hticVercelMetricsLoaded) return;
+          window.__hticVercelMetricsLoaded = true;
+          window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+          window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };
+          for (const src of ['/_vercel/insights/script.js', '/_vercel/speed-insights/script.js']) {
+            const script = document.createElement('script');
+            script.src = src;
+            script.async = true;
+            script.onerror = () => console.warn('[Vercel metrics] Script no disponible: ' + src);
+            document.head.appendChild(script);
+          }
         }
         function refresh() {
           const banner = document.getElementById('analytics-consent');
           if (banner) banner.hidden = choice === 'granted' || choice === 'denied';
           loadClarity();
+          loadVercelMetrics();
         }
         document.addEventListener('click', (event) => {
           if (!(event.target instanceof Element)) return;
@@ -249,7 +273,7 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site || 'https://herramie
           if (next !== 'granted' && next !== 'denied') return;
           choice = next;
           try { localStorage.setItem(key, choice); } catch {}
-          if (choice === 'denied' && window.__hticClarityLoaded) {
+          if (choice === 'denied' && (window.__hticClarityLoaded || window.__hticVercelMetricsLoaded)) {
             window.clarity?.('consentv2', { ad_Storage: 'denied', analytics_Storage: 'denied' });
             location.reload();
             return;
@@ -259,8 +283,8 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site || 'https://herramie
         document.addEventListener('astro:page-load', refresh);
         window.addEventListener('pageshow', () => {
           try {
-            const saved = localStorage.getItem(key);
-            if (window.__hticClarityLoaded && saved !== 'granted') {
+            const saved = localStorage.getItem(key) || (localStorage.getItem('htic-analytics-consent-v1') === 'denied' ? 'denied' : null);
+            if ((window.__hticClarityLoaded || window.__hticVercelMetricsLoaded) && saved !== 'granted') {
               window.clarity?.('consentv2', { ad_Storage: 'denied', analytics_Storage: 'denied' });
               location.reload();
               return;

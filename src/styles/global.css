@@ -306,3 +306,9 @@ body {
   .animate-float-drift, .animate-rain-drop { animation: none !important; }
   .glow-orb { display: none; }
 }
+
+.page-hidden .animate-float-drift, .page-hidden .animate-rain-drop { animation-play-state: paused !important; }
+@media (hover: none), (pointer: coarse) {
+  .glow-orb { display: none; }
+  .animate-rain-drop { animation: none !important; }
+}
