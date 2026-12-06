@@ -302,9 +302,9 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site || 'https://herramie
         catch { return false; }
       };
       function initializeMetrics() {
-        if (!consent() || !allowed(location.href) || document.documentElement.dataset.hticMetrics === 'loaded') return;
-        document.documentElement.dataset.hticMetrics = 'loaded';
-        (window as Window & { __hticVercelMetricsLoaded?: boolean }).__hticVercelMetricsLoaded = true;
+        const state = window as Window & { __hticVercelMetricsLoaded?: boolean };
+        if (!consent() || !allowed(location.href) || state.__hticVercelMetricsLoaded) return;
+        state.__hticVercelMetricsLoaded = true;
         inject({ mode: 'production', beforeSend: event => consent() && allowed(event.url) ? event : null });
         injectSpeedInsights({ beforeSend: event => consent() && allowed(event.url) ? event : null });
       }
