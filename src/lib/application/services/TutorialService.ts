@@ -21,7 +21,7 @@ export class TutorialService {
     }
   }
 
-  async getPaginatedCatalog(page: number, pageSize: number):  {
+  async getPaginatedCatalog(page: number, pageSize: number) {
     const { data, count } = await this.repository.getPaginated(page, pageSize);
     const totalPages = Math.ceil(count / pageSize);
     return { data, count, totalPages };
