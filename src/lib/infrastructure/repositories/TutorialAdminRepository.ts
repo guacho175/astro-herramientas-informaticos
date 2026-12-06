@@ -32,6 +32,17 @@ export class TutorialAdminRepository {
     return this.client;
   }
 
+  async startCronRun(startingSlot: number, requested: number): Promise<string> {
+    const { data, error } = await this.getClient().from('tutorial_cron_runs').insert({ starting_slot: startingSlot, requested }).select('id').single();
+    if (error || !data?.id) throw new Error('No se pudo registrar el inicio del cron');
+    return data.id;
+  }
+
+  async finishCronRun(id: string, result: {status: string; created: number; skipped: number; failed: number; details: unknown; error_code?: string}): Promise<void> {
+    const { error } = await this.getClient().from('tutorial_cron_runs').update({ ...result, finished_at: new Date().toISOString() }).eq('id', id);
+    if (error) throw new Error('No se pudo cerrar el registro del cron');
+  }
+
   async list(): Promise<Pick<Tutorial, 'slug' | 'title' | 'description'>[]> {
     const { data, error } = await this.getClient()
       .from(this.tableName)

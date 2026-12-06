@@ -8,8 +8,8 @@ import { tutorialService } from '../lib/application/services/TutorialService';
 import { calculators } from '../data/calculators.js';
 
 // Fetch guides from Supabase
-const tutorials = await tutorialService.getTutorialCatalog();
-const recentGuides = tutorials.slice(0, 3);
+const recentGuides = await tutorialService.getTutorialCatalog(3);
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
 const topCalculators = calculators.slice(0, 4);
 ---
 

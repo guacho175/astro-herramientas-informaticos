@@ -1,12 +1,8 @@
 ---
 import { tools } from '../data/tools.js';
-import { tutorialService } from '../lib/application/services/TutorialService';
-
-const fallbackGuides = await tutorialService.getTutorialCatalog();
 
 const searchItems = [
   ...tools.map(t => ({ title: t.title, desc: t.description, url: t.link, isExternal: true, type: 'App' })),
-  ...fallbackGuides.map(g => ({ title: g.title, desc: g.description, url: `/blog/guias/${g.slug}`, isExternal: false, type: 'Guía' })),
   { title: 'Calculadoras Técnicas', desc: 'Conversor de almacenamiento, subredes IP y contraseñas', url: '/blog/calculadoras', isExternal: false, type: 'Utilidad' },
   { title: 'Sobre Nosotros', desc: 'Conoce la visión de HerramientasTIC y Orbynex Digital', url: '/nosotros', isExternal: false, type: 'Página' },
   { title: 'Contacto & Soporte', desc: 'Envía tus mensajes o sugerencias al equipo', url: '/contacto', isExternal: false, type: 'Página' }
@@ -59,52 +55,62 @@ const searchItems = [
 </div>
 
 <script is:inline>
-  function initSearchModal() {
-    const searchModal = document.getElementById('search-modal');
-    const modalInput = document.getElementById('modal-search-input');
-    const closeModalBtn = document.getElementById('close-search-modal');
-    const globalSearchBtn = document.getElementById('global-search-btn');
-    const resultItems = document.querySelectorAll('.search-result-item');
-
-    function openModal() {
-      searchModal?.classList.remove('hidden');
-      modalInput?.focus();
-    }
-
-    function closeModal() {
-      searchModal?.classList.add('hidden');
-    }
-
-    globalSearchBtn?.addEventListener('click', openModal);
-    closeModalBtn?.addEventListener('click', closeModal);
-
-    window.addEventListener('keydown', (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
-        e.preventDefault();
-        if (searchModal?.classList.contains('hidden')) {
-          openModal();
-        } else {
-          closeModal();
-        }
-      }
-      if (e.key === 'Escape') {
-        closeModal();
-      }
-    });
-
-    modalInput?.addEventListener('input', (e) => {
-      const query = e.target.value.toLowerCase().trim();
-      resultItems.forEach((item) => {
-        const data = item.getAttribute('data-search') || '';
-        if (data.includes(query)) {
-          item.classList.remove('hidden');
-        } else {
-          item.classList.add('hidden');
-        }
+  (() => {
+    if (window.__hticSearchBound) return;
+    window.__hticSearchBound = true;
+    let loading;
+    function filter() {
+      const input = document.getElementById('modal-search-input');
+      const query = (input?.value || '').toLowerCase().trim();
+      document.querySelectorAll('#modal-search-results .search-result-item').forEach(item => {
+        item.classList.toggle('hidden', !(item.getAttribute('data-search') || '').includes(query));
       });
+    }
+    async function loadGuides() {
+      const list = document.getElementById('modal-search-results');
+      if (!list || list.dataset.guidesLoaded === 'true') return;
+      try {
+        loading ||= fetch('/api/search.json').then(r => {
+          if (!r.ok) throw Error('search');
+          return r.json();
+        }).finally(() => { loading = undefined; });
+        const guides = await loading;
+        if (!list.isConnected || list.dataset.guidesLoaded === 'true' || !Array.isArray(guides)) return;
+        for (const guide of guides) {
+          if (typeof guide.slug !== 'string' || typeof guide.title !== 'string') continue;
+          const link = document.createElement('a');
+          link.href = '/blog/guias/' + encodeURIComponent(guide.slug);
+          link.className = 'search-result-item block p-3 rounded-xl hover:bg-slate-50 dark:hover:bg-orbynex-surfaceStrong transition-colors';
+          link.dataset.search = (guide.title + ' ' + (guide.description || '') + ' Guía').toLowerCase();
+          const title = document.createElement('span');
+          title.className = 'font-display font-bold text-sm';
+          title.textContent = guide.title;
+          const desc = document.createElement('p');
+          desc.className = 'text-xs text-slate-500 dark:text-gray-400 line-clamp-1';
+          desc.textContent = guide.description || '';
+          link.append(title, desc); list.append(link);
+        }
+        list.dataset.guidesLoaded = 'true'; filter();
+      } catch { /* Las aplicaciones locales siguen disponibles; reintentar al abrir. */ }
+    }
+    function openModal() {
+      document.getElementById('search-modal')?.classList.remove('hidden');
+      document.getElementById('modal-search-input')?.focus();
+      void loadGuides();
+    }
+    function closeModal() { document.getElementById('search-modal')?.classList.add('hidden'); }
+    document.addEventListener('click', e => {
+      if (!(e.target instanceof Element)) return;
+      if (e.target.closest('#global-search-btn')) openModal();
+      if (e.target.closest('#close-search-modal')) closeModal();
     });
-  }
-
-  initSearchModal();
-  document.addEventListener('astro:page-load', initSearchModal);
+    document.addEventListener('input', e => { if (e.target?.id === 'modal-search-input') filter(); });
+    window.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (document.getElementById('search-modal')?.classList.contains('hidden')) openModal(); else closeModal();
+      }
+      if (e.key === 'Escape') closeModal();
+    });
+  })();
 </script>

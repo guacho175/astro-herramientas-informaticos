@@ -12,16 +12,16 @@ export class TutorialService {
     this.repository = new TutorialRepository();
   }
 
-  async getTutorialCatalog(): Promise<Tutorial[]> {
+  async getTutorialCatalog(limit?: number) {
     try {
-      return await this.repository.getAll();
+      return await this.repository.getCatalog(limit);
     } catch (error) {
       // Aquí se podría integrar un logger externo (ej. Sentry)
       return [];
     }
   }
 
-  async getPaginatedCatalog(page: number, pageSize: number): Promise<{ data: Tutorial[], count: number, totalPages: number }> {
+  async getPaginatedCatalog(page: number, pageSize: number):  {
     const { data, count } = await this.repository.getPaginated(page, pageSize);
     const totalPages = Math.ceil(count / pageSize);
     return { data, count, totalPages };

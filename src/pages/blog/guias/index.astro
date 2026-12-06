@@ -5,7 +5,8 @@ import { tutorialService } from '../../../lib/application/services/TutorialServi
 
 // Modo SSR: obtenemos la página desde los query params de la URL
 const pageParam = Astro.url.searchParams.get('page');
-const currentPage = pageParam ? parseInt(pageParam) : 1;
+const parsedPage = Number(pageParam || 1);
+const currentPage = Number.isSafeInteger(parsedPage) && parsedPage > 0 ? Math.min(parsedPage, 10000) : 1;
 const pageSize = 9;
 
 // Obtener datos de Supabase usando el servicio
@@ -60,7 +61,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-r
     <div id="guides-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pt-4">
       {page.data.map((guide: any) => (
         <a
-          href={`/blog/guias/${guide.slug}`}
+          href={`/blog/guias/${encodeURIComponent(guide.slug)}`}
           class="guide-card group relative p-6 rounded-2xl bg-white dark:bg-[#0c1b3a] border border-slate-200 dark:border-orbynex-lineDark hover:border-orbynex-cyan/60 hover:-translate-y-1 transition-all duration-300 shadow-cardLight dark:shadow-cardDark flex flex-col justify-between cursor-pointer"
           data-title={guide.title.toLowerCase()}
           data-desc={guide.description.toLowerCase()}
@@ -161,31 +162,35 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-r
       const paginationControls = document.getElementById('pagination-controls');
       const clearSearchBtn = document.getElementById('clear-search-btn');
 
+      if (!searchInput || searchInput.dataset.bound) return;
+      searchInput.dataset.bound = 'true';
       let allGuides = null;
+      let pending = null;
 
       async function fetchGuides() {
         if (!allGuides) {
-          const res = await fetch('/api/search.json');
-          allGuides = await res.json();
+          pending ||= fetch('/api/search.json').then(res => { if (!res.ok) throw Error('search'); return res.json(); }).finally(() => { pending = null; });
+          allGuides = await pending;
         }
         return allGuides;
       }
 
+      function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
       function renderCard(guide) {
         const titleLower = guide.title.toLowerCase();
         const descLower = guide.description.toLowerCase();
         
         return `
           <a
-            href="/blog/guias/${guide.slug}"
+            href="/blog/guias/${encodeURIComponent(guide.slug)}"
             class="guide-card group relative p-6 rounded-2xl bg-white dark:bg-[#0c1b3a] border border-slate-200 dark:border-orbynex-lineDark hover:border-orbynex-cyan/60 hover:-translate-y-1 transition-all duration-300 shadow-cardLight dark:shadow-cardDark flex flex-col justify-between cursor-pointer"
           >
             <div class="space-y-4">
               <div class="flex items-center justify-between text-xs font-mono text-orbynex-cyan">
                 <span class="px-2.5 py-1 rounded-md bg-slate-100 dark:bg-orbynex-deepSpace border border-slate-200 dark:border-orbynex-lineDark">
-                  ${guide.updated || '2026'}
+                  ${escapeHtml(guide.updated || '2026')}
                 </span>
-                <span class="text-slate-500 dark:text-gray-400">${guide.category || 'Guía Práctica'}</span>
+                <span class="text-slate-500 dark:text-gray-400">${escapeHtml(guide.category || 'Guía Práctica')}</span>
               </div>
               <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-orbynex-cyan to-orbynex-blue p-[2px] shadow-md flex-shrink-0">
                 <div class="w-full h-full bg-white dark:bg-orbynex-deepSpace rounded-[10px] flex items-center justify-center">
@@ -200,10 +205,10 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-r
               </div>
               <div>
                 <h2 class="text-xl font-display font-bold text-slate-900 dark:text-white group-hover:text-orbynex-cyan transition-colors">
-                  ${guide.title}
+                  ${escapeHtml(guide.title)}
                 </h2>
                 <p class="text-xs text-slate-600 dark:text-gray-400 mt-2 leading-relaxed line-clamp-3">
-                  ${guide.description}
+                  ${escapeHtml(guide.description)}
                 </p>
               </div>
             </div>
@@ -234,7 +239,9 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-r
           return;
         }
 
-        const guides = await fetchGuides();
+        let guides;
+        try { guides = await fetchGuides(); } catch { return; }
+        if (searchInput.value.toLowerCase().trim() !== query) return;
         const filtered = guides.filter(g => 
           g.title.toLowerCase().includes(query) || 
           g.description.toLowerCase().includes(query)
@@ -249,7 +256,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-r
         } else {
           searchResultsGrid.innerHTML = `
             <div class="col-span-full py-12 text-center text-slate-500 dark:text-gray-400">
-              No se encontraron guías que coincidan con "<strong>${query}</strong>".
+              No se encontraron guías que coincidan con "<strong>${escapeHtml(query)}</strong>".
             </div>
           `;
         }

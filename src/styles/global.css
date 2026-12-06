@@ -301,3 +301,8 @@ body {
   animation: rainDrop infinite linear;
 }
 
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-drift, .animate-rain-drop { animation: none !important; }
+  .glow-orb { display: none; }
+}

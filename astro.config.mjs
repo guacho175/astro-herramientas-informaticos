@@ -9,7 +9,7 @@ export default defineConfig({
   adapter: vercel(),
   integrations: [tailwind()],
   prefetch: {
-    prefetchAll: true,
+    prefetchAll: false,
     defaultStrategy: 'hover',
   },
 });

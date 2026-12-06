@@ -22,13 +22,29 @@ export class TutorialRepository {
     return data || [];
   }
 
-  async getPaginated(page: number, pageSize: number): Promise<{ data: Tutorial[], count: number }> {
+  async getCatalog(limit?: number): Promise<Pick<Tutorial, 'slug' | 'title' | 'description' | 'category' | 'image' | 'created_at' | 'updated_at'>[]> {
+    const columns = 'slug,title,description,category,image,created_at,updated_at';
+    const result: Pick<Tutorial, 'slug' | 'title' | 'description' | 'category' | 'image' | 'created_at' | 'updated_at'>[] = [];
+    const size = 500;
+    for (let offset = 0; ; offset += size) {
+      const amount = limit === undefined ? size : Math.min(size, limit - offset);
+      if (amount <= 0) break;
+      const { data, error } = await supabase.from(this.tableName).select(columns)
+        .order('created_at', { ascending: false }).order('slug').range(offset, offset + amount - 1);
+      if (error) throw new Error('No se pudo consultar el catálogo');
+      result.push(...(data || []));
+      if (!data || data.length < amount) break;
+    }
+    return result;
+  }
+
+  async getPaginated(page: number, pageSize: number): Promise<{ data: Pick<Tutorial, 'slug' | 'title' | 'description' | 'category' | 'created_at'>[], count: number }> {
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
 
     const { data, error, count } = await supabase
       .from(this.tableName)
-      .select('*', { count: 'exact' })
+      .select('slug,title,description,category,created_at', { count: 'exact' })
       .order('created_at', { ascending: false })
       .range(from, to);
 

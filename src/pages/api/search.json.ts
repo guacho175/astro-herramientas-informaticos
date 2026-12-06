@@ -9,7 +9,7 @@ export async function GET() {
     slug: tut.slug,
     category: tut.category,
     image: tut.image,
-    updated: new Date(tut.created_at).getFullYear(),
+    updated: tut.created_at ? new Date(tut.created_at).getFullYear() : null,
   }));
 
   return new Response(JSON.stringify(searchIndex), {

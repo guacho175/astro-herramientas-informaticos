@@ -85,8 +85,7 @@ function titleSlug(title: string): string {
   return normalize(title).replace(/\s+/g, '-').slice(0, 80).replace(/-+$/g, '') || 'guia';
 }
 
-function isCovered(topic: DailyTopic, tutorials: Pick<Tutorial, 'slug' | 'title' | 'description'>[]): boolean {
-  const catalogEntries = tutorials.map((tutorial) => normalize(`${tutorial.title} ${tutorial.description}`));
+function isCovered(topic: DailyTopic, catalogEntries: string[]): boolean {
 
   return topic.dedupeTerms.some((term) => {
     const normalizedTerm = normalize(term);
@@ -135,7 +134,8 @@ function selectTopics(
   const ordered = [...feedTopics, ...curated].filter(
     (topic, index, all) => all.findIndex((candidate) => candidate.id === topic.id) === index,
   );
-  const uncovered = ordered.filter((topic) => !isCovered(topic, tutorials));
+  const catalogEntries = tutorials.map(t => normalize(t.title + ' ' + t.description));
+  const uncovered = ordered.filter((topic) => !isCovered(topic, catalogEntries));
   const selected = uncovered.slice(0, count);
 
   return selected;
@@ -199,14 +199,15 @@ export class DailyTutorialService {
     const runPrefix = idempotencyPrefix(namespace, dateKey, 1).replace(/01-$/, '');
     const previousCatalog = catalog.filter((tutorial) => !tutorial.slug.startsWith(runPrefix));
     const topicWindow = startingSlot + count - 1;
-    const discovered = await this.discoverer.discover(Math.max(topicWindow * 4, 8));
-    const topics = selectTopics(date, previousCatalog, topicWindow, discovered);
+    const discovered = await this.discoverer.discover(Math.max(topicWindow * 12, 24));
+    const topics = selectTopics(date, previousCatalog, Math.max(topicWindow, 24), discovered);
     const results: DailyTutorialResult[] = [];
 
+    const usedTopics = new Set<string>();
     // Secuencial a propósito: reduce ráfagas y respeta mejor los límites del proveedor.
     for (let index = 0; index < count; index += 1) {
       const slot = startingSlot + index;
-      const topic = topics[startingSlot + index - 1];
+      let topic = topics[startingSlot + index - 1];
       const slugPrefix = idempotencyPrefix(namespace, dateKey, slot);
       if (!topic) {
         results.push({
@@ -219,7 +220,7 @@ export class DailyTutorialService {
         continue;
       }
 
-      const jobKey = topicJobKey(topic);
+      let jobKey = topicJobKey(topic);
       let claimToken: string | null = null;
 
       try {
@@ -229,7 +230,14 @@ export class DailyTutorialService {
           continue;
         }
 
-        claimToken = await this.store.claimJob(jobKey);
+        const candidates = [topic, ...topics.slice(topicWindow)].filter(candidate => !usedTopics.has(candidate.id));
+        for (const candidate of candidates.slice(0, 8)) {
+          usedTopics.add(candidate.id);
+          topic = candidate;
+          jobKey = topicJobKey(topic);
+          claimToken = await this.store.claimJob(jobKey);
+          if (claimToken) break;
+        }
         if (!claimToken) {
           results.push({ slot, status: 'skipped', slug: slugPrefix, reason: 'already-generated', topicId: topic.id });
           continue;
